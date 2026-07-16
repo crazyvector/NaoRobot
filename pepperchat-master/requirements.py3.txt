@@ -1,0 +1,8 @@
+# PepperChat Python3 Requirements
+python-dotenv
+zmq
+numpy
+pyaudio
+scipy
+torch
+websocket-client

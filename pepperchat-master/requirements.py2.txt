@@ -1,0 +1,3 @@
+# PepperChat Python2 Requirements
+# naoqi must be installed separately
+zmq
