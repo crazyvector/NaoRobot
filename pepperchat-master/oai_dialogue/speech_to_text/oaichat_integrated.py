@@ -96,6 +96,19 @@ class OaiChatIntegrated:
         self._cancel_flag = False
         import wave
         import io
+
+        # Watchdog Timer
+        watchdog_triggered = [False]
+        def watchdog():
+            time.sleep(15)
+            if self.state == self.STATE_RECEIVING_RESPONSE and not self._cancel_flag:
+                print("\n[ERROR] Gemini API timed out after 15 seconds. Canceling request.\n")
+                self._cancel_flag = True
+                self._set_state(self.STATE_IDLE)
+                watchdog_triggered[0] = True
+                
+        threading.Thread(target=watchdog, daemon=True).start()
+
         try:
             # Convert raw PCM to WAV
             wav_io = io.BytesIO()
@@ -152,6 +165,19 @@ class OaiChatIntegrated:
         
         def _gen():
             self._cancel_flag = False
+
+            # Watchdog Timer
+            watchdog_triggered = [False]
+            def watchdog():
+                time.sleep(15)
+                if self.state == self.STATE_RECEIVING_RESPONSE and not self._cancel_flag:
+                    print("\n[ERROR] Gemini API timed out after 15 seconds. Canceling request.\n")
+                    self._cancel_flag = True
+                    self._set_state(self.STATE_IDLE)
+                    watchdog_triggered[0] = True
+                    
+            threading.Thread(target=watchdog, daemon=True).start()
+
             try:
                 response = self.chat.send_message_stream(text)
                 for chunk in response:
