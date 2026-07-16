@@ -17,8 +17,8 @@ def main():
     command_sender = pepper_command.CommandSender()
     
     def init_robot():
-        command_sender.send(pepper_command.ConfigSpeech(language=os.getenv('LANGUAGE', 'Swedish'), animated=True))
-        command_sender.send(pepper_command.ConfigAudio(output_volume=70))
+        command_sender.send(pepper_command.ConfigSpeech(language=os.getenv('LANGUAGE', 'English'), animated=True, speed=75))
+        command_sender.send(pepper_command.ConfigAudio(output_volume=100))
         wifi_ssid = os.getenv('TABLET_WIFI_SSID')
         if wifi_ssid:
             print("Configuring tablet wifi:", wifi_ssid)
@@ -84,7 +84,17 @@ def main():
             oai.set_listening(time.time() > unmute_time)
             time.sleep(.1)
     threading.Thread(target=muter, daemon=True).start()
-    pcm_utils.listen_on_local_mic(48000,[oai.push_pcm16_frames], channel_cnt=1)
+    print("[INFO] Listening for robot microphone stream on UDP...")
+    
+    packet_counter = 0
+    def audio_callback(sample_rate, channel_cnt, pcm):
+        nonlocal packet_counter
+        packet_counter += 1
+        if packet_counter % 50 == 0:
+            print(f"[DEBUG] Received {packet_counter} audio packets")
+        oai.push_pcm16_frames(sample_rate, channel_cnt, pcm)
+        
+    pcm_utils.listen_on_streamed_audio([audio_callback])
 
 
 if __name__ == "__main__":

@@ -6,3 +6,5 @@ pyaudio
 scipy
 torch
 websocket-client
+torchaudio
+packaging

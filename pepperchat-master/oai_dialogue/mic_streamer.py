@@ -20,8 +20,6 @@ import numpy as np
 import audio_stream
 import naoqi
 from naoqi import ALProxy, ALModule
-import dotenv
-dotenv.load_dotenv()
 import traceback
 
 SAMPLE_RATE = 16000         

@@ -6,7 +6,7 @@ import os, sys
 
 DEFAULTS = {
     'LOGDIR': 'logs',
-    'OPENAI_KEY': '',
+    'GEMINI_API_KEY': '',
     'LANGUAGE': 'English',
     'DIALOGUE_ENV': 'dialogue.env',
     'TABLET_WIFI_SSID': '',

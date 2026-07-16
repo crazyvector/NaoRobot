@@ -44,7 +44,10 @@ class ModuleCommandable(naoqi.ALModule):
         self.autonomous_life = ALProxy('ALAutonomousLife')
         self.tts = ALProxy("ALTextToSpeech",  robot_ip, robot_port)
         self.aup = ALProxy("ALAnimatedSpeech",  robot_ip, robot_port)
-        self.tablet = ALProxy("ALTabletService", robot_ip, robot_port)
+        try:
+            self.tablet = ALProxy("ALTabletService", robot_ip, robot_port)
+        except Exception:
+            self.tablet = None
         self.audio = ALProxy("ALAudioDevice")
 
         self.state_reporter = RobotStateReporter()
@@ -76,12 +79,12 @@ class ModuleCommandable(naoqi.ALModule):
         def wait_for_connection(timeout):
             t = time.time()
             while time.time() - t < timeout:
-                if self.tablet.getWifiStatus() == "CONNECTED":
+                if self.tablet and self.tablet.getWifiStatus() == "CONNECTED":
                     return True
                 time.sleep(.1)
         if wait_for_connection(3):
             return True
-        if self.tablet_wifi_config:
+        if self.tablet_wifi_config and self.tablet:
             self.tablet.configureWifi(
                 self.tablet_wifi_config.security_type.encode("utf-8"), 
                 self.tablet_wifi_config.ssid.encode("utf-8"), 
@@ -108,7 +111,15 @@ class ModuleCommandable(naoqi.ALModule):
                         self.posture.goToPosture('Stand',0.5)
                 if not self.speech_config or self.speech_config.language != command.language:
                     print(command.language, self.tts.getLanguage())
-                    self.tts.setLanguage(command.language.encode("utf-8"))
+                    try:
+                        self.tts.setLanguage(command.language.encode("utf-8"))
+                    except Exception as e:
+                        print("Could not set language:", e)
+                    try:
+                        if hasattr(command, 'speed'):
+                            self.tts.setParameter("speed", command.speed)
+                    except Exception as e:
+                        print("Could not set speed:", e)
                 self.speech_config = command
 
             elif isinstance(command, pepper_command.ConfigAudio):
@@ -118,9 +129,12 @@ class ModuleCommandable(naoqi.ALModule):
                 self.tablet_wifi_config = command
             elif isinstance(command, pepper_command.OpenUrlOnTablet):
                 def connect_and_open():
-                    if self.connect_tablet_wifi():
-                        self.tablet.loadUrl(command.url.encode("utf-8"))
-                        self.tablet.showWebview()
+                    try:
+                        if self.tablet and self.connect_tablet_wifi():
+                            self.tablet.loadUrl(command.url.encode("utf-8"))
+                            self.tablet.showWebview()
+                    except Exception as e:
+                        print("Could not show tablet url:", e)
                 start_thread(connect_and_open)
         except:
             traceback.print_exc()
@@ -181,6 +195,11 @@ def main():
     mod_name = "modcomm"
     global modcomm
     modcomm = ModuleCommandable(pip, pport)
+
+    # Initialize the microphone streamer to send audio to Mac
+    from oai_dialogue.mic_streamer import MicStreamerModule
+    global micStreamerModule
+    micStreamerModule = MicStreamerModule("micStreamerModule", pip, pport)
 
     try:
         while True:

@@ -30,11 +30,12 @@ class OpenUrlOnTablet(Command):
         self.url = url
         
 class ConfigSpeech(Command):
-    def __init__(self, language, animated):
-        # type: (str, bool) -> ConfigSpeech
+    def __init__(self, language, animated, speed):
+        # type: (str, bool, int) -> ConfigSpeech
         super(ConfigSpeech, self).__init__()
         self.language = language
         self.animated = animated
+        self.speed = speed
 
 class Say(Command):
     def __init__(self, text):
@@ -50,7 +51,8 @@ class ConfigAudio(Command):
 
 import ast
 import inspect
-import zmq
+import socket
+import os
 from datetime import datetime
 ZMQ_PORT = 51001
 
@@ -74,25 +76,36 @@ def parse_json(jsn):
 class CommandReceiver:
     def __init__(self, callback):
         # type: (callable[[Command], None]) -> CommandReceiver
-        self.ctx = zmq.Context()
-        sock = self.ctx.socket(zmq.REP)
-        sock.bind("tcp://*:"+str(ZMQ_PORT))
+        self.callback = callback
+        self.running = True
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("0.0.0.0", ZMQ_PORT))
+        self.sock.listen(5)
         def loop():
-            while self.ctx:
+            while self.running:
                 try:
-                    response = {}
-                    request = sock.recv_json()
-                    print('request:',request)
-                    command_name = request.get("command", None)
-                    if command_name in _all_command_names:
-                        parms = request.copy()
-                        del parms["command"]
-                        command = eval(command_name + "(**parms)")
-                        callback(command)
-            
-                    response['time'] = datetime.now().isoformat()
-                    sock.send_json(response)
-                except:
+                    self.sock.settimeout(1.0)
+                    try:
+                        conn, addr = self.sock.accept()
+                    except socket.timeout:
+                        continue
+                        
+                    data = conn.recv(4096)
+                    if data:
+                        request = json.loads(data.decode('utf-8'))
+                        print('request:', request)
+                        command_name = request.get("command", None)
+                        if command_name in _all_command_names:
+                            parms = request.copy()
+                            del parms["command"]
+                            command = eval(command_name + "(**parms)")
+                            self.callback(command)
+                
+                        response = {'time': datetime.now().isoformat()}
+                        conn.sendall(json.dumps(response).encode('utf-8'))
+                    conn.close()
+                except Exception:
                     traceback.print_exc()            
 
         t = Thread(target=loop)
@@ -100,25 +113,32 @@ class CommandReceiver:
         t.start()
                 
     def stop(self):
-        self.ctx.destroy()
-        self.ctx = None
+        self.running = False
+        try:
+            self.sock.close()
+        except:
+            pass
  
 class CommandSender:
-    def __init__(self):
-        self.ctx = zmq.Context()
-        self.socket = None
+    def __init__(self, host=None):
+        if host is None:
+            host = os.getenv("ROBOT_IP", "nao")
+        self.host = host
 
     def send(self, command):
         # type: (Command) -> None
-        if not self.socket:
-            self.socket = self.ctx.socket(zmq.REQ)
-            self.socket.connect("tcp://localhost:"+str(ZMQ_PORT))
-        self.socket.send_json(command.__dict__)
         while True:
             try:
-                response = self.socket.recv_json(flags=zmq.NOBLOCK)
+                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                s.settimeout(2.0)
+                s.connect((self.host, ZMQ_PORT))
+                s.sendall(json.dumps(command.__dict__).encode('utf-8'))
+                data = s.recv(4096)
+                s.close()
+                response = json.loads(data.decode('utf-8'))
                 print(response)
                 return response
-            except zmq.Again:
-                time.sleep(.1)
+            except Exception as e:
+                time.sleep(.5)
+
 
